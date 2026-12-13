@@ -1,0 +1,29 @@
+name: luckora
+description: "LUCKORA — Dream • Play • Win. Bangla prize-draw app."
+publish_to: "none"
+
+# Build number is overridden by GitHub Actions with the run number.
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2               # API calls
+  shared_preferences: ^2.3.3 # auth token + cached user
+  url_launcher: ^6.3.1       # open campaign/buy page in browser
+
+dev_dependencies:
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon.png"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
