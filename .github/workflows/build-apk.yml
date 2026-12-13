@@ -1,0 +1,127 @@
+# LUCKORA — builds an APK on every push.
+# APK: GitHub → Actions → latest run → Artifacts (luckora-build-<run>)
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter 3.35.7 (pinned)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.7
+          cache: true
+
+      - name: Create Android project if missing (preserve lib/, pubspec.yaml, assets/)
+        run: |
+          if [ ! -d android ]; then
+            mkdir -p /tmp/keep
+            cp pubspec.yaml /tmp/keep/pubspec.yaml
+            cp -r lib /tmp/keep/lib
+            if [ -d assets ]; then cp -r assets /tmp/keep/assets; fi
+            flutter create --platforms=android --org com.droplomart --project-name luckora .
+            # Whatever flutter create did, our files come back.
+            cp /tmp/keep/pubspec.yaml pubspec.yaml
+            rm -rf lib
+            cp -r /tmp/keep/lib lib
+            if [ -d /tmp/keep/assets ]; then
+              rm -rf assets
+              cp -r /tmp/keep/assets assets
+            fi
+            rm -rf test
+          fi
+
+      - name: Patch AndroidManifest (INTERNET permission + app label LUCKORA)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' "$M" || \
+            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$M"
+          sed -i 's#android:label="[^"]*"#android:label="LUCKORA"#' "$M"
+          echo "---- verify ----"
+          grep -n 'INTERNET\|android:label' "$M"
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: |
+          # flutter create leaves analysis_options.yaml pointing at
+          # flutter_lints, which is not a dependency here.
+          printf 'analyzer:\n  errors:\n    unused_import: warning\n' > analysis_options.yaml
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: App icon (from assets/icon.png)
+        run: dart run flutter_launcher_icons
+
+      - name: Build release APK (split per ABI)
+        run: |
+          flutter build apk --release --split-per-abi \
+            --build-number=${{ github.run_number }}
+
+      # --- Launch smoke test: never ship an APK that crashes on open ---
+      # Release APKs are per-ABI; the emulator needs an x86_64 debug build
+      # of the same code/manifest to install and launch.
+      - name: Emulator test APK (x86_64 debug)
+        run: flutter build apk --debug --target-platform android-x64
+
+      - name: Smoke test script
+        run: |
+          cat > /tmp/smoke.sh <<'EOS'
+          set -e
+          adb install -r build/app/outputs/flutter-apk/app-debug.apk
+          adb logcat -c
+          adb shell am start -n com.droplomart.luckora/.MainActivity
+          sleep 10
+          if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+            echo "Launch crash detected:"
+            adb logcat -d | grep -A 20 "FATAL EXCEPTION" || true
+            exit 1
+          fi
+          adb shell pidof com.droplomart.luckora
+          echo "Smoke test passed: app launched and stayed alive"
+          EOS
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Launch app on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: bash /tmp/smoke.sh
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: luckora-build-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
