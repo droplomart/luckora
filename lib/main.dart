@@ -900,8 +900,6 @@ class CampaignCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final String img = imageUrl(s(campaign, <String>['image_url', 'image', 'banner_url', 'photo_url']));
     final num price = n(campaign, <String>['ticket_price', 'price']);
-    final num sold = n(campaign, <String>['sold', 'sold_tickets', 'tickets_sold', '_sold']);
-    final num total = n(campaign, <String>['total_tickets', 'total_ticket', 'max_tickets', 'ticket_limit']);
     final String status = s(campaign, <String>['status'], 'active');
     final DateTime? draw = parseDate(campaignDrawRaw(campaign));
 
@@ -965,24 +963,10 @@ class CampaignCard extends StatelessWidget {
                     children: <Widget>[
                       if (price > 0)
                         _meta(Icons.confirmation_number_outlined, 'টিকেট ${money(price)}'),
-                      if (total > 0)
-                        _meta(Icons.groups_outlined, 'বিক্রিত ${groupNum(sold)} / ${groupNum(total)}'),
                       if (campaignDrawRaw(campaign).isNotEmpty)
                         _meta(Icons.event_outlined, 'ড্র: ${fmtDate(campaignDrawRaw(campaign))}'),
                     ],
                   ),
-                  if (total > 0) ...<Widget>[
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: (sold / total).clamp(0, 1).toDouble(),
-                        minHeight: 8,
-                        backgroundColor: kNavy3,
-                        valueColor: const AlwaysStoppedAnimation<Color>(kGold),
-                      ),
-                    ),
-                  ],
                   if (draw != null && draw.isAfter(DateTime.now())) ...<Widget>[
                     const SizedBox(height: 14),
                     const Text('ড্র শুরু হতে বাকি', style: TextStyle(color: kMuted, fontSize: 12)),
@@ -1063,8 +1047,6 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
           final String img = imageUrl(s(c, <String>['image_url', 'image', 'banner_url', 'photo_url']));
           final String desc = stripHtml(s(c, <String>['description', 'details', 'body']));
           final num price = n(c, <String>['ticket_price', 'price']);
-          final num sold = n(c, <String>['sold', 'sold_tickets', 'tickets_sold', '_sold']);
-          final num total = n(c, <String>['total_tickets', 'total_ticket', 'max_tickets', 'ticket_limit']);
           final DateTime? draw = parseDate(campaignDrawRaw(c));
           final bool ended = draw != null && draw.isBefore(DateTime.now());
 
@@ -1102,10 +1084,6 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                       InfoRow('টিকেটের দাম', price > 0 ? money(price) : ''),
                       InfoRow('ড্রয়ের তারিখ', fmtDate(campaignDrawRaw(c))),
                       InfoRow('অবস্থা', s(c, <String>['status'])),
-                      InfoRow(
-                        'বিক্রিত টিকেট',
-                        total > 0 ? '${groupNum(sold)} / ${groupNum(total)}' : '',
-                      ),
                       InfoRow(
                         'জনপ্রতি সর্বোচ্চ',
                         n(c, <String>['per_user_limit']) > 0
@@ -1284,7 +1262,7 @@ class WinnerCard extends StatelessWidget {
     final String district = s(winner, <String>['district', 'city', 'location', 'address']);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 18),
+      margin: const EdgeInsets.only(top: 22, bottom: 18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
@@ -1292,13 +1270,16 @@ class WinnerCard extends StatelessWidget {
           BoxShadow(color: kRed.withValues(alpha: 0.25), blurRadius: 22, offset: const Offset(0, 8)),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.none,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Stack(
+            clipBehavior: Clip.none,
             children: <Widget>[
-              Container(
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                child: Container(
                 height: 230,
                 width: double.infinity,
                 decoration: const BoxDecoration(
@@ -1320,10 +1301,11 @@ class WinnerCard extends StatelessWidget {
                           child: Icon(Icons.emoji_events_outlined, size: 96, color: Color(0xFFFFD873)),
                         ),
                       ),
+                ),
               ),
               if (ticket.isNotEmpty)
                 Positioned(
-                  top: 16,
+                  top: -18,
                   right: 16,
                   child: Container(
                     decoration: BoxDecoration(
@@ -1505,12 +1487,6 @@ class ResultCard extends StatelessWidget {
             }(),
           ),
           InfoRow('বিজয়ী টিকেট', ticket.isEmpty ? '' : ticketLabel(ticket), valueColor: kGold),
-          InfoRow(
-            'বিক্রিত টিকেট',
-            n(result, <String>['sold', 'sold_tickets']) > 0
-                ? groupNum(n(result, <String>['sold', 'sold_tickets']))
-                : '',
-          ),
         ],
       ),
     );
