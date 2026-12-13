@@ -1390,7 +1390,7 @@ class WinnerCard extends StatelessWidget {
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        district.isEmpty ? 'বাংলাদেশ' : '$district, বাংলাদেশ',
+                        district.isEmpty ? 'বাংলাদেশ' : '📍 $district, বাংলাদেশ',
                         style: const TextStyle(color: Color(0xFF5B6A86)),
                       ),
                     ),
@@ -1494,6 +1494,16 @@ class ResultCard extends StatelessWidget {
           const SizedBox(height: 8),
           InfoRow('ড্রয়ের তারিখ', fmtDate(campaignDrawRaw(result))),
           InfoRow('বিজয়ী', winnerName),
+          InfoRow(
+            'শহর',
+            () {
+              final Object? w = result['winner'];
+              final String c = w is Map
+                  ? s(Map<String, dynamic>.from(w), <String>['city'])
+                  : s(result, <String>['city']);
+              return c.isEmpty ? 'বাংলাদেশ' : '📍 $c, বাংলাদেশ';
+            }(),
+          ),
           InfoRow('বিজয়ী টিকেট', ticket.isEmpty ? '' : ticketLabel(ticket), valueColor: kGold),
           InfoRow(
             'বিক্রিত টিকেট',
